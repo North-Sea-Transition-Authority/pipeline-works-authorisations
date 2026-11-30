@@ -19,7 +19,7 @@ consultee-group-id-to-epas-scope-type-and-id:
     scope-id: 663 # BT
   6:
     scope-type: ORGANISATION_GROUP
-    scope-id: 8421  # OGA Technical Team - NSTA org group
+    scope-id: 8421  # NSTA Technical Team - NSTA org group
 #  7: # Norway treaty consultees
 #  8: # Ireland treaty consultees
 #  10: # Netherlands treaty consultees
@@ -27,3 +27,5 @@ consultee-group-id-to-epas-scope-type-and-id:
   12:
     scope-type: ORGANISATION_UNIT
     scope-id: 776 # Crown Estate Scotland
+#  13: # NSTA Asset Transition Management Team
+#  14: # Natural Resources Wales
