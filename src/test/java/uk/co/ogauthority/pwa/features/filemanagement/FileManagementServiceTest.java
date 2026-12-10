@@ -49,8 +49,7 @@ class FileManagementServiceTest {
   void saveFiles() {
     var documentForms = new ArrayList<UploadedFileForm>();
 
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(FILE_ID);
+    var uploadedFile = new UploadedFile(FILE_ID);
 
     when(fileService.findAll(Collections.singletonList(FILE_ID))).thenReturn(Collections.singletonList(uploadedFile));
 
@@ -84,8 +83,7 @@ class FileManagementServiceTest {
   void saveFiles_withFilesLinkedToAnotherApplication() {
     var fileForms = new ArrayList<UploadedFileForm>();
 
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(FILE_ID);
+    var uploadedFile = new UploadedFile(FILE_ID);
     uploadedFile.setUsageId(UUID.randomUUID().toString());
 
     when(fileService.findAll(Collections.singletonList(FILE_ID))).thenReturn(Collections.singletonList(uploadedFile));

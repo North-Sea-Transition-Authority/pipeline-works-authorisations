@@ -81,8 +81,7 @@ public class PadFileServiceTest {
   @Test
   public void deleteFileAndPadFileLinks_removesLinkedPadFileForDetailAndDeletesUploadedFile() {
 
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(UUID.fromString(FILE_ID));
+    var uploadedFile = new UploadedFile(UUID.fromString(FILE_ID));
     var expectedResponse = FileDeleteResponse.success(uploadedFile.getId());
 
     when(padFileRepository.findByPwaApplicationDetailAndFileId(pwaApplicationDetail, FILE_ID))
@@ -98,8 +97,7 @@ public class PadFileServiceTest {
   @Test
   public void deleteFileAndPadFileLinks_fileLinkedToPipelineDrawing_unlinksDrawingBeforeDeletingPadFile() {
 
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(UUID.fromString(FILE_ID));
+    var uploadedFile = new UploadedFile(UUID.fromString(FILE_ID));
 
     var drawing = new PadTechnicalDrawing();
     drawing.setFile(file);
@@ -120,8 +118,7 @@ public class PadFileServiceTest {
   @Test
   public void deleteFileAndPadFileLinks_fileLinkedToDepositDrawing_unlinksDrawingBeforeDeletingPadFile() {
 
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(UUID.fromString(FILE_ID));
+    var uploadedFile = new UploadedFile(UUID.fromString(FILE_ID));
 
     var drawing = new PadDepositDrawing();
     drawing.setFile(file);
@@ -144,8 +141,7 @@ public class PadFileServiceTest {
 
     // simulates a file id that (due to historic data corruption) is also referenced by a pad_files row on
     // a different/previous application detail version - that row must not be touched by this detail's delete.
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(UUID.fromString(FILE_ID));
+    var uploadedFile = new UploadedFile(UUID.fromString(FILE_ID));
     var expectedResponse = FileDeleteResponse.success(uploadedFile.getId());
 
     when(padFileRepository.findByPwaApplicationDetailAndFileId(pwaApplicationDetail, FILE_ID))

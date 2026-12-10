@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,8 +28,8 @@ import org.springframework.test.context.ActiveProfiles;
 import uk.co.fivium.fileuploadlibrary.configuration.FileUploadProperties;
 import uk.co.fivium.fileuploadlibrary.core.FileService;
 import uk.co.fivium.fileuploadlibrary.fds.FileUploadResponse;
-import uk.co.fivium.fileuploadlibrary.s3.S3Exception;
 import uk.co.ogauthority.pwa.config.DevtoolsProperties;
+import uk.co.ogauthority.pwa.exception.PwaEntityNotFoundException;
 import uk.co.ogauthority.pwa.features.filemanagement.ConsentDocumentFileManagementService;
 import uk.co.ogauthority.pwa.features.filemanagement.s3.PwaS3FileService;
 import uk.co.ogauthority.pwa.features.filemanagement.s3.S3File;
@@ -79,18 +80,15 @@ class ConsentDocumentMigrationServiceTest {
     );
 
     s3Properties = new FileUploadProperties.S3(
-        "key",
-        "token",
-        "endpoint",
+        URI.create("endpoint"),
         "eu-west-2",
         "pwa-dev",
-        true,
-        new FileUploadProperties.S3.Proxy("host", 1234)
+        new FileUploadProperties.S3.Credentials("key", "secret")
     );
   }
 
   @Test
-  void verify() throws S3Exception {
+  void verify() {
     when(fileUploadProperties.s3()).thenReturn(s3Properties);
 
     when(pwaS3FileService.downloadFile(devtoolsProperties.migrationS3Bucket(), devtoolsProperties.migrationCsvFileKey()))
@@ -103,36 +101,37 @@ class ConsentDocumentMigrationServiceTest {
   }
 
   @Test
-  void verify_missingBucket() throws S3Exception {
+  void verify_missingBucket() {
     when(fileUploadProperties.s3()).thenReturn(s3Properties);
 
-    doThrow(new S3Exception("")).when(pwaS3FileService).verifyBucketOrThrow(s3Properties.defaultBucket());
+    doThrow(new PwaEntityNotFoundException("")).when(pwaS3FileService).verifyBucketOrThrow(s3Properties.defaultBucket());
 
-    assertThatExceptionOfType(S3Exception.class).isThrownBy(() -> consentDocumentMigrationService.verify());
+    assertThatExceptionOfType(PwaEntityNotFoundException.class).isThrownBy(() -> consentDocumentMigrationService.verify());
   }
 
   @Test
-  void verify_missingCsv() throws S3Exception {
+  void verify_missingCsv() {
     when(fileUploadProperties.s3()).thenReturn(s3Properties);
 
-    doThrow(new S3Exception("")).when(pwaS3FileService).downloadFile(devtoolsProperties.migrationS3Bucket(), devtoolsProperties.migrationCsvFileKey());
+    doThrow(new PwaEntityNotFoundException("")).when(pwaS3FileService)
+        .downloadFile(devtoolsProperties.migrationS3Bucket(), devtoolsProperties.migrationCsvFileKey());
 
-    assertThatExceptionOfType(S3Exception.class).isThrownBy(() -> consentDocumentMigrationService.verify());
+    assertThatExceptionOfType(PwaEntityNotFoundException.class).isThrownBy(() -> consentDocumentMigrationService.verify());
   }
 
   @Test
-  void verify_listFilesFail() throws S3Exception {
+  void verify_listFilesFail() throws IOException {
     when(fileUploadProperties.s3()).thenReturn(s3Properties);
     when(pwaS3FileService.downloadFile(devtoolsProperties.migrationS3Bucket(), devtoolsProperties.migrationCsvFileKey()))
         .thenReturn(new ByteArrayInputStream(new byte[1]));
 
-    doThrow(new S3Exception("")).when(pwaS3FileService).listS3Files(devtoolsProperties.migrationS3Bucket());
+    doThrow(new IOException("")).when(pwaS3FileService).listS3Files(devtoolsProperties.migrationS3Bucket());
 
-    assertThatExceptionOfType(S3Exception.class).isThrownBy(() -> consentDocumentMigrationService.verify());
+    assertThatExceptionOfType(IOException.class).isThrownBy(() -> consentDocumentMigrationService.verify());
   }
 
   @Test
-  void verifyFiles() throws S3Exception {
+  void verifyFiles() throws IOException {
     var csvRow1 = new ConsentDocumentCsvRow(
         "1-w-2",
         "Field 1",
@@ -194,7 +193,7 @@ class ConsentDocumentMigrationServiceTest {
   }
 
   @Test
-  void verifyFiles_documentRecordsExist() throws S3Exception {
+  void verifyFiles_documentRecordsExist() throws IOException {
     var csvRow1 = new ConsentDocumentCsvRow(
         "1-w-2",
         "Field 1",
@@ -254,7 +253,7 @@ class ConsentDocumentMigrationServiceTest {
   }
 
   @Test
-  void verifyFiles_documentRefIsSubstring() throws S3Exception {
+  void verifyFiles_documentRefIsSubstring() throws IOException {
     var csvRow1 = new ConsentDocumentCsvRow(
         "2-w-2",
         "Field 1",
@@ -314,7 +313,7 @@ class ConsentDocumentMigrationServiceTest {
   }
 
   @Test
-  void verifyFiles_documentsAlreadyMigrated() throws S3Exception {
+  void verifyFiles_documentsAlreadyMigrated() throws IOException {
     var csvRow1 = new ConsentDocumentCsvRow(
         "1-w-2",
         "Field 1",
@@ -397,7 +396,7 @@ class ConsentDocumentMigrationServiceTest {
   }
 
   @Test
-  void migrate() throws S3Exception, IOException {
+  void migrate() throws IOException {
     var documentRecord1 = new DocumentMigrationRecord();
     documentRecord1.setId(1);
     documentRecord1.setFilename("Field 1 (1-w-2) PWA Consent Document (1-w-2).pdf");

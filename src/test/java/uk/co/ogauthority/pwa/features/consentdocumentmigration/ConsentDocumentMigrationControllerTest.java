@@ -12,9 +12,9 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
-import uk.co.fivium.fileuploadlibrary.s3.S3Exception;
 import uk.co.ogauthority.pwa.controller.AbstractControllerTest;
 import uk.co.ogauthority.pwa.controller.PwaMvcTestConfiguration;
+import uk.co.ogauthority.pwa.exception.PwaEntityNotFoundException;
 import uk.co.ogauthority.pwa.mvc.ReverseRouter;
 
 @ActiveProfiles("devtools")
@@ -35,7 +35,7 @@ class ConsentDocumentMigrationControllerTest extends AbstractControllerTest {
 
   @Test
   void verify_failed() throws Exception {
-    doThrow(new S3Exception("Bucket pwa-migration does not exist")).when(consentDocumentMigrationService).verify();
+    doThrow(new PwaEntityNotFoundException("Bucket pwa-migration does not exist")).when(consentDocumentMigrationService).verify();
 
     mockMvc.perform(get(ReverseRouter.route(on(ConsentDocumentMigrationController.class).verify())))
         .andExpect(status().is5xxServerError());
@@ -63,7 +63,7 @@ class ConsentDocumentMigrationControllerTest extends AbstractControllerTest {
 
   @Test
   void migrate_failed() throws Exception {
-    doThrow(new S3Exception("")).when(consentDocumentMigrationService).migrate();
+    doThrow(new PwaEntityNotFoundException("")).when(consentDocumentMigrationService).migrate();
 
     mockMvc.perform(get(ReverseRouter.route(on(ConsentDocumentMigrationController.class).migrate(null))))
         .andExpect(status().is5xxServerError());

@@ -31,8 +31,7 @@ public class PadFileManagementTestUtil {
     byte[] array = new byte[7]; // length is bounded by 7
     new Random().nextBytes(array);
     String generalPurposeRandomString = new String(array, StandardCharsets.UTF_8);
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(UUID.randomUUID());
+    var uploadedFile = new UploadedFile(UUID.randomUUID());
     uploadedFile.setName(generalPurposeRandomString);
     uploadedFile.setDescription(generalPurposeRandomString);
     uploadedFile.setContentLength(0L);

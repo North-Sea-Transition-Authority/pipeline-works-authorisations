@@ -6,21 +6,9 @@ networks:
 
 services:
   clamav:
-    image: quay.io/fivium/clamav:69
-    deploy:
-      restart_policy:
-        condition: any
-      update_config:
-        delay: 2s
-      resources:
-        limits:
-          memory: 1536M
-        reservations:
-          memory: 1536M
+    image: clamav/clamav-debian:1.5.2
     networks:
       - app_net
-    labels:
-      - io.portainer.accesscontrol.public
   pwa:
     image: quay.io/fivium/pipeline-works-authorisations:develop
     healthcheck:

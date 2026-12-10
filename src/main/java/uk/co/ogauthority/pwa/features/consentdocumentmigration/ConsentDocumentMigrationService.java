@@ -22,8 +22,8 @@ import uk.co.fivium.fileuploadlibrary.configuration.FileUploadProperties;
 import uk.co.fivium.fileuploadlibrary.core.FileService;
 import uk.co.fivium.fileuploadlibrary.core.FileSource;
 import uk.co.fivium.fileuploadlibrary.fds.UploadedFileForm;
-import uk.co.fivium.fileuploadlibrary.s3.S3Exception;
 import uk.co.ogauthority.pwa.config.DevtoolsProperties;
+import uk.co.ogauthority.pwa.exception.PwaEntityNotFoundException;
 import uk.co.ogauthority.pwa.features.filemanagement.ConsentDocumentFileManagementService;
 import uk.co.ogauthority.pwa.features.filemanagement.MultipartFileInputStream;
 import uk.co.ogauthority.pwa.features.filemanagement.s3.PwaS3FileService;
@@ -67,19 +67,19 @@ public class ConsentDocumentMigrationService {
   }
 
   @Transactional
-  void verify() throws S3Exception, IOException {
+  void verify() throws IOException {
     verifyBuckets();
     var csvRows = downloadAndReadCsv();
     verifyFiles(csvRows);
     verifyDestinations();
   }
 
-  private void verifyBuckets() throws S3Exception {
+  private void verifyBuckets() {
     pwaS3FileService.verifyBucketOrThrow(fileUploadProperties.s3().defaultBucket());
     pwaS3FileService.verifyBucketOrThrow(devtoolsProperties.migrationS3Bucket());
   }
 
-  private List<ConsentDocumentCsvRow> downloadAndReadCsv() throws S3Exception, IOException {
+  private List<ConsentDocumentCsvRow> downloadAndReadCsv() throws IOException {
     try (InputStream csv = pwaS3FileService.downloadFile(
         devtoolsProperties.migrationS3Bucket(),
         devtoolsProperties.migrationCsvFileKey()
@@ -90,8 +90,8 @@ public class ConsentDocumentMigrationService {
           .map(this::mapCsvRow)
           .toList();
 
-    } catch (S3Exception e) {
-      throw new S3Exception("Failed to download CSV file", e);
+    } catch (PwaEntityNotFoundException e) {
+      throw new PwaEntityNotFoundException("Failed to download CSV file: " + e.getMessage());
     } catch (IOException e) {
       throw new IOException("Failed to read CSV file", e);
     }
@@ -114,7 +114,7 @@ public class ConsentDocumentMigrationService {
 
   @Transactional
   @VisibleForTesting
-  void verifyFiles(List<ConsentDocumentCsvRow> csvRows) throws S3Exception {
+  void verifyFiles(List<ConsentDocumentCsvRow> csvRows) throws IOException {
     var fileKeys = getFileKeys();
 
     var recordMap = documentMigrationRecordRepository.findAll().stream()
@@ -143,7 +143,7 @@ public class ConsentDocumentMigrationService {
     }
   }
 
-  private List<String> getFileKeys() throws S3Exception {
+  private List<String> getFileKeys() throws IOException {
     return pwaS3FileService.listS3Files(devtoolsProperties.migrationS3Bucket()).stream()
         .map(S3File::key)
         .toList();
@@ -191,7 +191,7 @@ public class ConsentDocumentMigrationService {
     }
   }
 
-  boolean migrate() throws S3Exception, IOException {
+  boolean migrate() throws IOException {
     var filesToMigrate = documentMigrationRecordRepository.findAllByMigrationSuccessfulIsFalseAndFileLocatedIsTrue();
     var fileSizeMap = getS3FileSizeMap();
     var batchId = UUID.randomUUID();
@@ -223,7 +223,7 @@ public class ConsentDocumentMigrationService {
     return i >= devtoolsProperties.migrationMaxFilesPerRequest();
   }
 
-  private Map<String, Long> getS3FileSizeMap() throws S3Exception {
+  private Map<String, Long> getS3FileSizeMap() throws IOException {
     return pwaS3FileService.listS3Files(devtoolsProperties.migrationS3Bucket()).stream()
         .collect(StreamUtil.toLinkedHashMap(S3File::key, S3File::size));
   }
@@ -232,16 +232,14 @@ public class ConsentDocumentMigrationService {
   void migrateFile(
       Integer documentMigrationRecordId,
       Map<String, Long> fileSizeMap
-  ) throws S3Exception, IOException {
+  ) throws IOException {
     var documentMigrationRecord = documentMigrationRecordRepository.findById(documentMigrationRecordId)
         .orElseThrow(() -> new RuntimeException("Cannot find migration record with ID: " + documentMigrationRecordId));
 
     var pwaConsent = pwaConsentService.getConsentByRecord(documentMigrationRecord)
         .orElseGet(() -> generateDestinationRecord(documentMigrationRecord));
 
-    var fileStream = getByteArrayInputStream(
-        pwaS3FileService.downloadFile(devtoolsProperties.migrationS3Bucket(), documentMigrationRecord.getFilename())
-    );
+    var fileStream = downloadMigrationFile(documentMigrationRecord.getFilename());
 
     if (!fileSizeMap.containsKey(documentMigrationRecord.getFilename())) {
       LOGGER.warn("File size for filename %s not found".formatted(documentMigrationRecord.getFilename()));
@@ -292,7 +290,9 @@ public class ConsentDocumentMigrationService {
     return consent;
   }
 
-  private ByteArrayInputStream getByteArrayInputStream(InputStream inputStream) throws IOException {
-    return new ByteArrayInputStream(inputStream.readAllBytes());
+  private ByteArrayInputStream downloadMigrationFile(String filename) throws IOException {
+    try (var s3Stream = pwaS3FileService.downloadFile(devtoolsProperties.migrationS3Bucket(), filename)) {
+      return new ByteArrayInputStream(s3Stream.readAllBytes());
+    }
   }
 }

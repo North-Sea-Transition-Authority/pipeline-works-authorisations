@@ -1,7 +1,9 @@
 package uk.co.ogauthority.pwa.features.filemanagement;
 
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +65,23 @@ class PadFileManagementTestHarnessServiceTest {
   }
 
   @Test
+  void uploadFileAndMapToForm_uploadFailed() {
+    var form = new ProjectInformationForm();
+
+    when(fileUploadResponse.getError()).thenReturn("Internal Server Error");
+
+    assertThatIllegalStateException()
+        .isThrownBy(() -> padFileManagementTestHarnessService.uploadFileAndMapToForm(
+            form,
+            pwaApplicationDetail,
+            FileDocumentType.PROJECT_INFORMATION
+        ))
+        .withMessageContaining("Internal Server Error");
+
+    verifyNoInteractions(padFileManagementService, padFileService);
+  }
+
+  @Test
   void uploadFileAndMapToFormWithLegacyPadFileLink() {
     var form = new PermanentDepositDrawingForm();
 
@@ -76,5 +95,23 @@ class PadFileManagementTestHarnessServiceTest {
     verify(padFileManagementService).saveFiles(form, pwaApplicationDetail, FileDocumentType.DEPOSIT_DRAWINGS);
     verify(padFileService).savePadFileIfValid(fileUploadResponse, pwaApplicationDetail, ApplicationDetailFilePurpose.DEPOSIT_DRAWINGS);
     verify(padFileManagementService).mapFilesToForm(form, pwaApplicationDetail, FileDocumentType.DEPOSIT_DRAWINGS);
+  }
+
+  @Test
+  void uploadFileAndMapToFormWithLegacyPadFileLink_uploadFailed() {
+    var form = new PermanentDepositDrawingForm();
+
+    when(fileUploadResponse.getError()).thenReturn("Internal Server Error");
+
+    assertThatIllegalStateException()
+        .isThrownBy(() -> padFileManagementTestHarnessService.uploadFileAndMapToFormWithLegacyPadFileLink(
+            form,
+            pwaApplicationDetail,
+            FileDocumentType.DEPOSIT_DRAWINGS,
+            ApplicationDetailFilePurpose.DEPOSIT_DRAWINGS
+        ))
+        .withMessageContaining("Internal Server Error");
+
+    verifyNoInteractions(padFileManagementService, padFileService);
   }
 }

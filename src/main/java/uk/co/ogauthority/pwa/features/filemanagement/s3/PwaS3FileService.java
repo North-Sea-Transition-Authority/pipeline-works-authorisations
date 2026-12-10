@@ -1,68 +1,68 @@
 package uk.co.ogauthority.pwa.features.filemanagement.s3;
 
-import com.amazonaws.AmazonClientException;
-import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.services.s3.model.ListObjectsV2Request;
-import com.amazonaws.services.s3.model.S3ObjectSummary;
+import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
-import uk.co.fivium.fileuploadlibrary.s3.S3Exception;
-import uk.co.fivium.fileuploadlibrary.s3.S3FileService;
+import software.amazon.awssdk.core.sync.ResponseTransformer;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable;
+import software.amazon.awssdk.utils.Validate;
+import uk.co.ogauthority.pwa.exception.PwaEntityNotFoundException;
 
 @Service
 public class PwaS3FileService {
 
-  private final AmazonS3 s3;
-  private final S3FileService s3FileService;
+  private final S3Client s3;
 
-  public PwaS3FileService(
-      AmazonS3 s3,
-      S3FileService s3FileService
-  ) {
+  public PwaS3FileService(S3Client s3) {
     this.s3 = s3;
-    this.s3FileService = s3FileService;
   }
 
-  public void verifyBucketOrThrow(String bucket) throws S3Exception {
-    if (!s3.doesBucketExistV2(bucket)) {
-      throw new S3Exception("Bucket %s does not exist".formatted(bucket));
+  public void verifyBucketOrThrow(String bucket) throws PwaEntityNotFoundException {
+    try {
+      Validate.notEmpty(bucket, "The bucket name must not be null or an empty string.", "");
+      s3.headBucket(r -> r.bucket(bucket));
+    } catch (NoSuchBucketException e) {
+      throw new PwaEntityNotFoundException("Bucket %s does not exist".formatted(bucket));
     }
   }
 
-  public InputStream downloadFile(String bucket, String key) throws S3Exception {
-    return s3FileService.downloadFile(bucket, key);
+  public InputStream downloadFile(String bucket, String key) throws PwaEntityNotFoundException {
+    try {
+      GetObjectRequest objectRequest = GetObjectRequest
+          .builder()
+          .key(key)
+          .bucket(bucket)
+          .build();
+
+      return s3.getObject(objectRequest, ResponseTransformer.toInputStream());
+    } catch (NoSuchKeyException e) {
+      throw new PwaEntityNotFoundException("File with key %s does not exist".formatted(key));
+    }
   }
 
-  public List<S3File> listS3Files(String bucket) throws S3Exception {
+  public List<S3File> listS3Files(String bucket) throws IOException {
     try {
-      ArrayList<S3ObjectSummary> files = new ArrayList<>();
-      var isTruncated = true;
-      String continuationToken = null;
+      ListObjectsV2Request listReq = ListObjectsV2Request.builder()
+          .bucket(bucket)
+          .maxKeys(1000)
+          .build();
 
-      while (isTruncated)  {
-        var request = new ListObjectsV2Request()
-            .withBucketName(bucket);
+      ListObjectsV2Iterable listRes = s3.listObjectsV2Paginator(listReq);
 
-        if (continuationToken != null) {
-          request.withContinuationToken(continuationToken);
-        }
-
-        var listObjectsV2Result = s3.listObjectsV2(request);
-
-        files.addAll(listObjectsV2Result.getObjectSummaries());
-
-        isTruncated = listObjectsV2Result.isTruncated();
-        continuationToken = listObjectsV2Result.getNextContinuationToken();
-      }
-
-      return files.stream()
-          .map(S3File::from)
+      return listRes.stream()
+          .flatMap(r -> r.contents().stream())
+          .map(content -> new S3File(content.key(), content.size()))
           .toList();
 
-    } catch (AmazonClientException e) {
-      throw new S3Exception("Failed to retrieve S3 files", e);
+    } catch (S3Exception e) {
+      throw new IOException("Failed to retrieve S3 files", e);
     }
   }
 }

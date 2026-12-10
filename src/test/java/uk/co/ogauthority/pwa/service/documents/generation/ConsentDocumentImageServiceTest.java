@@ -49,10 +49,8 @@ class ConsentDocumentImageServiceTest {
   void setUp() {
     base64ImageService = new ConsentDocumentImageService(fileService, DocumentImageMethod.BASE_64, imageScalingService);
 
-    uploadedFile1 = new UploadedFile();
-    uploadedFile1.setId(UUID.randomUUID());
-    uploadedFile2 = new UploadedFile();
-    uploadedFile2.setId(UUID.randomUUID());
+    uploadedFile1 = new UploadedFile(UUID.randomUUID());
+    uploadedFile2 = new UploadedFile(UUID.randomUUID());
 
     fileStream1 = mock(InputStreamResource.class);
     fileStream2 = mock(InputStreamResource.class);

@@ -5,92 +5,110 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.services.s3.model.AmazonS3Exception;
-import com.amazonaws.services.s3.model.ListObjectsV2Request;
-import com.amazonaws.services.s3.model.ListObjectsV2Result;
-import com.amazonaws.services.s3.model.S3ObjectSummary;
 import java.io.ByteArrayInputStream;
-import java.util.List;
+import java.io.IOException;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import uk.co.fivium.fileuploadlibrary.s3.S3Exception;
-import uk.co.fivium.fileuploadlibrary.s3.S3FileService;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.sync.ResponseTransformer;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable;
+import uk.co.ogauthority.pwa.exception.PwaEntityNotFoundException;
 
 @ExtendWith(MockitoExtension.class)
 class PwaS3FileServiceTest {
 
   @Mock
-  private AmazonS3 s3;
+  private S3Client s3;
 
-  @Mock
-  private S3FileService s3FileService;
-
-  @InjectMocks
   private PwaS3FileService pwaS3FileService;
+
+  @BeforeEach
+  void setUp() {
+    pwaS3FileService = new PwaS3FileService(s3);
+  }
 
   @Test
   void verifyBucketOrThrow() {
-    when(s3.doesBucketExistV2("test")).thenReturn(true);
-
     assertThatNoException().isThrownBy(() -> pwaS3FileService.verifyBucketOrThrow("test"));
   }
 
   @Test
   void verifyBucketOrThrow_bucketDoesNotExist() {
-    when(s3.doesBucketExistV2("test")).thenReturn(false);
+    doThrow(NoSuchBucketException.builder().message("not found").build())
+        .when(s3).headBucket(any(Consumer.class));
 
-    assertThatExceptionOfType(S3Exception.class).isThrownBy(() -> pwaS3FileService.verifyBucketOrThrow("test"));
+    assertThatExceptionOfType(PwaEntityNotFoundException.class)
+        .isThrownBy(() -> pwaS3FileService.verifyBucketOrThrow("test"));
   }
 
   @Test
-  void downloadFile() throws S3Exception {
-    var inputStream = new ByteArrayInputStream(new byte[0]);
-
-    when(s3FileService.downloadFile("bucket", "key")).thenReturn(inputStream);
-
-    assertThat(pwaS3FileService.downloadFile("bucket", "key")).isEqualTo(inputStream);
+  void verifyBucketOrThrow_emptyBucketName() {
+    assertThatExceptionOfType(IllegalArgumentException.class)
+        .isThrownBy(() -> pwaS3FileService.verifyBucketOrThrow(""));
   }
 
   @Test
-  void downloadFile_downloadFailed() throws S3Exception {
-    doThrow(new S3Exception("")).when(s3FileService).downloadFile("bucket", "key");
+  void downloadFile() throws PwaEntityNotFoundException {
+    var fileContent = "file-content".getBytes();
+    var responseStream = new ResponseInputStream<>(GetObjectResponse.builder().build(), new ByteArrayInputStream(fileContent));
 
-    assertThatExceptionOfType(S3Exception.class).isThrownBy(() -> pwaS3FileService.downloadFile("bucket", "key"));
+    when(s3.getObject(any(GetObjectRequest.class), any(ResponseTransformer.class))).thenReturn(responseStream);
+
+    var inputStream = pwaS3FileService.downloadFile("bucket", "key");
+
+    assertThat(inputStream).hasSameContentAs(new ByteArrayInputStream(fileContent));
   }
 
   @Test
-  void listFiles() throws S3Exception {
-    var result = mock(ListObjectsV2Result.class);
+  void downloadFile_downloadFailed() {
+    when(s3.getObject(any(GetObjectRequest.class), any(ResponseTransformer.class)))
+        .thenThrow(NoSuchKeyException.builder().message("not found").build());
 
-    var objectSummary1 = new S3ObjectSummary();
-    objectSummary1.setKey("key1");
-    objectSummary1.setSize(1L);
+    assertThatExceptionOfType(PwaEntityNotFoundException.class)
+        .isThrownBy(() -> pwaS3FileService.downloadFile("bucket", "key"));
+  }
 
-    var objectSummary2 = new S3ObjectSummary();
-    objectSummary2.setKey("key2");
-    objectSummary2.setSize(1L);
+  @Test
+  void listS3Files() throws IOException {
+    var s3Object1 = S3Object.builder().key("key1").size(1L).build();
+    var s3Object2 = S3Object.builder().key("key2").size(2L).build();
 
-    when(s3.listObjectsV2(any(ListObjectsV2Request.class))).thenReturn(result);
-    when(result.isTruncated()).thenReturn(false);
-    when(result.getObjectSummaries()).thenReturn(List.of(objectSummary1, objectSummary2));
+    var response = ListObjectsV2Response.builder()
+        .contents(s3Object1, s3Object2)
+        .isTruncated(false)
+        .build();
+
+    when(s3.listObjectsV2Paginator(any(ListObjectsV2Request.class)))
+        .thenReturn(new ListObjectsV2Iterable(s3, ListObjectsV2Request.builder().bucket("bucket").build()));
+    when(s3.listObjectsV2(any(ListObjectsV2Request.class))).thenReturn(response);
 
     var s3File1 = new S3File("key1", 1L);
-    var s3File2 = new S3File("key2", 1L);
+    var s3File2 = new S3File("key2", 2L);
 
-    assertThat(pwaS3FileService.listS3Files("bucket")).usingRecursiveComparison().isEqualTo(List.of(s3File1, s3File2));
+    assertThat(pwaS3FileService.listS3Files("bucket")).containsExactly(s3File1, s3File2);
   }
 
   @Test
   void listFiles_error() {
-    doThrow(new AmazonS3Exception("")).when(s3).listObjectsV2(any(ListObjectsV2Request.class));
+    when(s3.listObjectsV2Paginator(any(ListObjectsV2Request.class)))
+        .thenThrow(S3Exception.builder().message("failed to list").build());
 
-    assertThatExceptionOfType(S3Exception.class).isThrownBy(() -> pwaS3FileService.listS3Files("bucket"));
+    assertThatExceptionOfType(IOException.class)
+        .isThrownBy(() -> pwaS3FileService.listS3Files("bucket"));
   }
 }

@@ -135,5 +135,4 @@ class AppFileManagementServiceTest {
 
     verify(fileManagementService).throwIfFileDoesNotBelongToUsageType(uploadedFile, pwaApplication.getId().toString(), USAGE_TYPE, DOCUMENT_TYPE.name());
   }
-
 }

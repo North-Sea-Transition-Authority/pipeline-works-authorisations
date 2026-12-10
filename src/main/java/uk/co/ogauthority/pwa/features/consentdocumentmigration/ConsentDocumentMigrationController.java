@@ -13,7 +13,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import uk.co.fivium.fileuploadlibrary.s3.S3Exception;
+import software.amazon.awssdk.core.exception.SdkException;
+import uk.co.ogauthority.pwa.exception.PwaEntityNotFoundException;
 import uk.co.ogauthority.pwa.mvc.ReverseRouter;
 
 @Controller
@@ -32,7 +33,7 @@ public class ConsentDocumentMigrationController {
   ResponseEntity<String> verify() {
     try {
       consentDocumentMigrationService.verify();
-    } catch (S3Exception | IOException e) {
+    } catch (PwaEntityNotFoundException | IOException | SdkException e) {
       var message = "Failed to verify consent documents";
       LOGGER.error(message, e);
       return ResponseEntity.internalServerError().body(message);
@@ -51,7 +52,7 @@ public class ConsentDocumentMigrationController {
             .location(getRedirectUri(request.getContextPath()))
             .build();
       }
-    } catch (S3Exception | IOException e) {
+    } catch (PwaEntityNotFoundException | IOException | SdkException e) {
       var message = "Failed to migrate consent documents";
       LOGGER.error(message, e);
       return ResponseEntity.internalServerError().body(message);

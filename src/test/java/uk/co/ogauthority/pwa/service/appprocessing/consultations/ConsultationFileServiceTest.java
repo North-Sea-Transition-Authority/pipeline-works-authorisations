@@ -153,8 +153,7 @@ class ConsultationFileServiceTest {
   }
 
   private UploadedFile createUploadedFile() {
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(FILE_ID);
+    var uploadedFile = new UploadedFile(FILE_ID);
     uploadedFile.setName("name");
     uploadedFile.setContentLength(50000L);
     uploadedFile.setDescription("description");

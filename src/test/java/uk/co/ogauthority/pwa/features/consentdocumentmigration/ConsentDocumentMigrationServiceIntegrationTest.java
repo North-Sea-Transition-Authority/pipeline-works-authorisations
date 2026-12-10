@@ -11,10 +11,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.runner.RunWith;
@@ -34,7 +34,6 @@ import uk.co.fivium.energyportalmessagequeue.sns.SnsService;
 import uk.co.fivium.energyportalmessagequeue.sqs.SqsService;
 import uk.co.fivium.fileuploadlibrary.core.FileService;
 import uk.co.fivium.fileuploadlibrary.fds.FileUploadResponse;
-import uk.co.fivium.fileuploadlibrary.s3.S3Exception;
 import uk.co.ogauthority.pwa.domain.pwa.application.model.PwaApplicationType;
 import uk.co.ogauthority.pwa.features.filemanagement.s3.PwaS3FileService;
 import uk.co.ogauthority.pwa.features.filemanagement.s3.S3File;
@@ -78,7 +77,8 @@ class ConsentDocumentMigrationServiceIntegrationTest {
 
   private List<S3File> s3Files;
 
-  void setUp() throws S3Exception, FileNotFoundException {
+  @BeforeEach
+  void setUp() throws IOException {
     var firstVersionPwaDetail = PwaApplicationTestUtil.createDefaultApplicationDetail(
         PwaApplicationType.INITIAL
     );
@@ -120,9 +120,7 @@ class ConsentDocumentMigrationServiceIntegrationTest {
 
   @Test
   @Transactional
-  void verify() throws S3Exception, IOException{
-    setUp();
-
+  void verify() throws IOException {
     consentDocumentMigrationService.verify();
 
     assertThat(documentMigrationRecordRepository.findAll())
@@ -132,9 +130,7 @@ class ConsentDocumentMigrationServiceIntegrationTest {
 
   @Test
   @Transactional
-  void migrate() throws S3Exception, IOException {
-    setUp();
-
+  void migrate() throws IOException {
     when(pwaS3FileService.downloadFile(eq("pwa-migration"), anyString())).thenReturn(new ByteArrayInputStream(new byte[1]));
 
     var fileUploadResponse = mock(FileUploadResponse.class);

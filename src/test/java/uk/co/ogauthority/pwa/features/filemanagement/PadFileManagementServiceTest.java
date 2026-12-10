@@ -184,8 +184,7 @@ class PadFileManagementServiceTest {
 
   @Test
   void getUploadedFileView() {
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(FILE_ID);
+    var uploadedFile = new UploadedFile(FILE_ID);
     uploadedFile.setName("name");
     uploadedFile.setContentLength(50000L);
     uploadedFile.setDescription("description");
@@ -209,8 +208,7 @@ class PadFileManagementServiceTest {
 
   @Test
   void getUploadedFileViews() {
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(FILE_ID);
+    var uploadedFile = new UploadedFile(FILE_ID);
     uploadedFile.setName("name");
     uploadedFile.setContentLength(50000L);
     uploadedFile.setDescription("description");

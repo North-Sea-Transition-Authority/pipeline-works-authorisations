@@ -216,16 +216,14 @@ class CaseNoteServiceTest {
         caseNote2
     ));
 
-    var file1 = new UploadedFile();
-    file1.setId(UUID.randomUUID());
+    var file1 = new UploadedFile(UUID.randomUUID());
     file1.setName("name");
     file1.setContentLength(1L);
     file1.setDescription("desc");
     file1.setUploadedAt(clock.instant());
     file1.setUsageId(String.valueOf(pwaApplication.getId()));
 
-    var file2 = new UploadedFile();
-    file2.setId(UUID.randomUUID());
+    var file2 = new UploadedFile(UUID.randomUUID());
     file2.setName("abc");
     file2.setContentLength(2L);
     file2.setDescription("desc2");
@@ -314,8 +312,7 @@ class CaseNoteServiceTest {
   }
 
   private UploadedFile createUploadedFile() {
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(FILE_ID);
+    var uploadedFile = new UploadedFile(FILE_ID);
     uploadedFile.setName("name");
     uploadedFile.setContentLength(50000L);
     uploadedFile.setDescription("description");

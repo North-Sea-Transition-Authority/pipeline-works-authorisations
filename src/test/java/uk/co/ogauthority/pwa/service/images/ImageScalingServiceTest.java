@@ -9,7 +9,6 @@ import io.micrometer.core.instrument.Timer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.sql.SQLException;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.imgscalr.Scalr;
@@ -46,26 +45,22 @@ class ImageScalingServiceTest {
   private UUID fileId = UUID.randomUUID();
 
   @BeforeEach
-  void setUp() throws Exception {
-
+  void setUp()  {
     timer = TimerMetricTestUtils.setupTimerMetric(
         ImageScalingService.class, "pwa.imageScalingTimer", appender);
     when(metricsProvider.getImageScalingTimer()).thenReturn(timer);
 
     imageScalingService = new ImageScalingService(Scalr.Method.ULTRA_QUALITY, 800, 950, 950, metricsProvider);
-
   }
 
   @Test
   void scaleImage_small_portrait_noTransform() throws IOException {
-
     var imageRes = new ClassPathResource("test-image-small-portrait.png");
 
     var byteArray = StreamUtils.copyToByteArray(imageRes.getInputStream());
     var inputStreamResource = new InputStreamResource(new ByteArrayInputStream(byteArray));
 
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(fileId);
+    var uploadedFile = new UploadedFile(fileId);
     uploadedFile.setContentType("image/png");
     uploadedFile.setName("filename.png");
 
@@ -79,19 +74,16 @@ class ImageScalingServiceTest {
     assertThat(originalImage.getWidth()).isEqualTo(scaledImage.getWidth());
 
     TimerMetricTestUtils.assertTimeLogged(loggingEventCaptor, appender, "File 'filename.png' scaled. UF_ID = %s Downsized = false Rotated = false".formatted(fileId));
-
   }
 
   @Test
-  void scaleImage_small_landscape_rotated() throws IOException, SQLException {
-
+  void scaleImage_small_landscape_rotated() throws IOException {
     var imageRes = new ClassPathResource("test-image-small-landscape.jpg");
 
     var byteArray = StreamUtils.copyToByteArray(imageRes.getInputStream());
     var inputStreamResource = new InputStreamResource(new ByteArrayInputStream(byteArray));
 
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(fileId);
+    var uploadedFile = new UploadedFile(fileId);
     uploadedFile.setContentType("image/jpg");
     uploadedFile.setName("filename.jpg");
 
@@ -105,19 +97,16 @@ class ImageScalingServiceTest {
     assertThat(originalImage.getWidth()).isEqualTo(scaledImage.getHeight());
 
     TimerMetricTestUtils.assertTimeLogged(loggingEventCaptor, appender, "File 'filename.jpg' scaled. UF_ID = %s Downsized = false Rotated = true".formatted(fileId));
-
   }
 
   @Test
-  void scaleImage_large_landscape_rotatedAndResized() throws IOException, SQLException {
-
+  void scaleImage_large_landscape_rotatedAndResized() throws IOException {
     var imageRes = new ClassPathResource("test-image-large-landscape.jpg");
 
     var byteArray = StreamUtils.copyToByteArray(imageRes.getInputStream());
     var inputStreamResource = new InputStreamResource(new ByteArrayInputStream(byteArray));
 
-    var uploadedFile = new UploadedFile();
-    uploadedFile.setId(fileId);
+    var uploadedFile = new UploadedFile(fileId);
     uploadedFile.setContentType("image/jpg");
     uploadedFile.setName("filename.jpg");
     uploadedFile.setContentLength(byteArray.length);
@@ -135,7 +124,6 @@ class ImageScalingServiceTest {
     assertThat(scaledImage.getWidth()).isLessThan(950);
 
     TimerMetricTestUtils.assertTimeLogged(loggingEventCaptor, appender, "File 'filename.jpg' scaled. UF_ID = %s Downsized = true Rotated = true".formatted(fileId));
-
   }
 
 }

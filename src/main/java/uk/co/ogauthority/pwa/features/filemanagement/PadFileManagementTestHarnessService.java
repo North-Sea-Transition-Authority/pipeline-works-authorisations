@@ -31,6 +31,10 @@ public class PadFileManagementTestHarnessService {
         .withFileSource(FileSource.fromMultipartFile(FileUploadTestHarnessUtil.getSampleMultipartFile()))
         .build());
 
+    if (response.getError() != null) {
+      throw new IllegalStateException("Test harness failed to upload file: " + response.getError());
+    }
+
     var fileForm = new UploadedFileForm();
     fileForm.setFileId(response.getFileId());
     fileForm.setFileName(response.getFileName());
@@ -51,6 +55,10 @@ public class PadFileManagementTestHarnessService {
     var response = fileService.upload(builder -> builder
         .withFileSource(FileSource.fromMultipartFile(FileUploadTestHarnessUtil.getSampleMultipartFile()))
         .build());
+
+    if (response.getError() != null) {
+      throw new IllegalStateException("Test harness failed to upload file: " + response.getError());
+    }
 
     var fileForm = new UploadedFileForm();
     fileForm.setFileId(response.getFileId());
