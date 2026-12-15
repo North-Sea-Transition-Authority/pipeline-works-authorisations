@@ -381,7 +381,7 @@ public class PublicNoticeService implements AppProcessingService {
       withdrawingPersonName = personService.getPersonById(publicNotice.getWithdrawingPersonId()).getFullName();
       withdrawnTimestamp = DateUtils.formatDate(publicNotice.getWithdrawalTimestamp());
       withdrawalReason = publicNotice.getWithdrawalReason();
-      downloadUrl = getArchivedPublicNoticeDocumentDownloadUrl(publicNotice);
+      downloadUrl = getArchivedPublicNoticeDocumentDownloadUrl(publicNotice).orElse(null);
     }
 
     var publicNoticeDateOpt = publicNoticeDatesRepository.getByPublicNoticeAndEndedByPersonIdIsNull(publicNotice);
@@ -651,14 +651,8 @@ public class PublicNoticeService implements AppProcessingService {
     );
   }
 
-  private PublicNoticeDocument getArchivedPublicNoticeDocument(PublicNotice publicNotice) {
-    return publicNoticeDocumentRepository.findFirstByPublicNoticeAndDocumentTypeOrderById(publicNotice, PublicNoticeDocumentType.ARCHIVED)
-        .orElseThrow(() -> new EntityLatestVersionNotFoundException(String.format(
-            "Couldn't find public notice document with public notice ID: %s", publicNotice.getId())));
-  }
-
-  private UploadedFileView getPublicNoticeDocumentFileViewForArchivedPublicNotice(PublicNotice publicNotice) {
-    var publicNoticeDocument = getArchivedPublicNoticeDocument(publicNotice);
+  private UploadedFileView getPublicNoticeDocumentFileViewForArchivedDocument(PublicNotice publicNotice,
+                                                                             PublicNoticeDocument publicNoticeDocument) {
     var documentLink = publicNoticeDocumentLinkRepository.findByPublicNoticeDocument(publicNoticeDocument)
         .orElseThrow(() -> new EntityLatestVersionNotFoundException(String.format(
             "Couldn't find public notice document link with public notice document ID: %s", publicNoticeDocument.getId())));
@@ -669,12 +663,14 @@ public class PublicNoticeService implements AppProcessingService {
     );
   }
 
-  private String getArchivedPublicNoticeDocumentDownloadUrl(PublicNotice publicNotice) {
+  private Optional<String> getArchivedPublicNoticeDocumentDownloadUrl(PublicNotice publicNotice) {
     var pwaApplication = publicNotice.getPwaApplication();
-    var fileId = getPublicNoticeDocumentFileViewForArchivedPublicNotice(publicNotice).getFileId();
 
-    return ReverseRouter.route(on(PublicNoticeFileManagementRestController.class)
-        .download(pwaApplication.getId(), UUID.fromString(fileId)));
+    return publicNoticeDocumentRepository
+        .findFirstByPublicNoticeAndDocumentTypeOrderById(publicNotice, PublicNoticeDocumentType.ARCHIVED)
+        .map(document -> getPublicNoticeDocumentFileViewForArchivedDocument(publicNotice, document).getFileId())
+        .map(fileId -> ReverseRouter.route(on(PublicNoticeFileManagementRestController.class)
+            .download(pwaApplication.getId(), UUID.fromString(fileId))));
   }
 
   public BindingResult validate(PublicNoticeDraftForm form, BindingResult bindingResult) {

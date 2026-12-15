@@ -1065,6 +1065,36 @@ class PublicNoticeServiceTest {
   }
 
   @Test
+  void getAllPublicNoticeViews_withdrawnPublicNoticeWithNoDocument_noDownloadUrl() {
+
+    var withdrawnPublicNotice = PublicNoticeTestUtil.createWithdrawnPublicNotice(pwaApplication);
+    when(publicNoticeRepository.findAllByPwaApplicationOrderByVersionDesc(pwaApplication)).thenReturn(
+        List.of(withdrawnPublicNotice));
+
+    var withdrawnPublicNoticeRequest = PublicNoticeTestUtil.createInitialPublicNoticeRequest(withdrawnPublicNotice);
+    when(publicNoticeRequestRepository.findFirstByPublicNoticeOrderByVersionDesc(withdrawnPublicNotice))
+        .thenReturn(Optional.of(withdrawnPublicNoticeRequest));
+
+    var withdrawingPerson = PersonTestUtil.createDefaultPerson();
+    when(personService.getPersonById(withdrawnPublicNotice.getWithdrawingPersonId())).thenReturn(withdrawingPerson);
+
+    when(publicNoticeDocumentRepository.findFirstByPublicNoticeAndDocumentTypeOrderById(withdrawnPublicNotice, PublicNoticeDocumentType.ARCHIVED))
+        .thenReturn(Optional.empty());
+
+    var context = PwaAppProcessingContextTestUtil.withPermissions(
+        pwaApplicationDetail, Set.of(PwaAppProcessingPermission.DRAFT_PUBLIC_NOTICE));
+    var allPublicNoticesView = publicNoticeService.getAllPublicNoticeViews(context);
+
+    assertThat(allPublicNoticesView.getHistoricalPublicNotices())
+        .singleElement()
+        .satisfies(view -> {
+          assertThat(view.getStatus()).isEqualTo(PublicNoticeStatus.WITHDRAWN);
+          assertThat(view.getDocumentDownloadUrl()).isNull();
+        });
+    verifyNoInteractions(publicNoticeDocumentLinkRepository);
+  }
+
+  @Test
   void getAllPublicNoticeViews_publicNoticeHasPublicationDates_publicationDatesPropertiesMatchPublicNoticeDate() {
 
     var publishedPublicNotice = PublicNoticeTestUtil.createPublishedPublicNotice(pwaApplication);
