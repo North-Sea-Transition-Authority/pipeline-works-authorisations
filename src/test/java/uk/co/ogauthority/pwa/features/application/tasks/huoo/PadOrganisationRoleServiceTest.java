@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -17,15 +18,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 import uk.co.ogauthority.pwa.domain.energyportal.organisations.model.OrganisationUnitDetailDto;
 import uk.co.ogauthority.pwa.domain.energyportal.organisations.model.OrganisationUnitId;
 import uk.co.ogauthority.pwa.domain.pwa.application.model.PwaApplicationType;
@@ -43,6 +44,7 @@ import uk.co.ogauthority.pwa.domain.pwa.pipeline.model.PipelineIdentPoint;
 import uk.co.ogauthority.pwa.domain.pwa.pipeline.model.PipelineIdentifier;
 import uk.co.ogauthority.pwa.domain.pwa.pipeline.model.PipelineSection;
 import uk.co.ogauthority.pwa.domain.pwa.pipeline.model.PipelineStatus;
+import uk.co.ogauthority.pwa.domain.pwa.pipelinehuoo.aggregates.OrganisationRolePipelineGroupView;
 import uk.co.ogauthority.pwa.domain.pwa.pipelinehuoo.model.PipelineNumbersAndSplits;
 import uk.co.ogauthority.pwa.features.application.tasks.pipelinehuoo.PadPipelineOrganisationRoleLink;
 import uk.co.ogauthority.pwa.features.application.tasks.pipelinehuoo.PadPipelineOrganisationRoleLinkRepository;
@@ -60,8 +62,8 @@ import uk.co.ogauthority.pwa.model.entity.pwaapplications.PwaApplicationDetail;
 import uk.co.ogauthority.pwa.service.enums.pwaapplications.PwaApplicationStatus;
 import uk.co.ogauthority.pwa.testutils.PwaApplicationTestUtil;
 
-@RunWith(MockitoJUnitRunner.class)
-public class PadOrganisationRoleServiceTest {
+@ExtendWith(MockitoExtension.class)
+class PadOrganisationRoleServiceTest {
 
   @Mock
   private PadOrganisationRolesRepository padOrganisationRolesRepository;
@@ -120,22 +122,13 @@ public class PadOrganisationRoleServiceTest {
   @Captor
   private ArgumentCaptor<List<PadOrganisationRole>> deletedRoleListCaptor;
 
-  @Before
-  public void setUp() {
+  @BeforeEach
+  void setUp() {
 
     detail = PwaApplicationTestUtil.createDefaultApplicationDetail(PwaApplicationType.INITIAL);
 
     pipeline1 = new Pipeline(detail.getPwaApplication());
     pipeline1.setId(pipelineId1.asInt());
-
-    when(entityManager.getReference(eq(Pipeline.class), any())).thenAnswer(invocation -> {
-      var p = new Pipeline();
-      p.setId(invocation.getArgument(1));
-      return p;
-    });
-
-    // make sure that save all return the saved list as the repo will do.
-    when(padOrganisationRolesRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
     padOrganisationRoleService = new PadOrganisationRoleService(
         padOrganisationRolesRepository,
@@ -147,7 +140,6 @@ public class PadOrganisationRoleServiceTest {
         entityManager,
         padHuooRoleMetadataProvider,
         pwaApplicationService);
-
 
     var orgGroup1 = PortalOrganisationTestUtils.generateOrganisationGroup(1, "Group1", "G1");
     var orgGroup2 = PortalOrganisationTestUtils.generateOrganisationGroup(2, "Group2", "G2");
@@ -164,17 +156,6 @@ public class PadOrganisationRoleServiceTest {
     padAnyTreatyCountryRole.setPwaApplicationDetail(detail);
     padAnyTreatyCountryRole.setType(HuooType.TREATY_AGREEMENT);
 
-    when(padOrganisationRolesRepository.getAllByPwaApplicationDetail(detail)).thenReturn(
-        List.of(padOrgUnit1UserRole, padOrgUnit2OwnerRole, padAnyTreatyCountryRole));
-
-
-    when(portalOrganisationsAccessor.getOrganisationUnitsByOrganisationUnitIdIn(any()))
-        .thenReturn(
-            List.of(orgUnit1, orgUnit2)
-        );
-
-    when(padOrganisationRolesRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
     pipeline2Section1 = PipelineSection.from(
         pipelineId2,
         1,
@@ -190,11 +171,34 @@ public class PadOrganisationRoleServiceTest {
 
   }
 
+  private void givenPipelineReferencesAreResolved() {
+    when(entityManager.getReference(eq(Pipeline.class), any())).thenAnswer(invocation -> {
+      var p = new Pipeline();
+      p.setId(invocation.getArgument(1));
+      return p;
+    });
+  }
 
+  private void givenOrgRoleSaveAllReturnsSavedRoles() {
+    when(padOrganisationRolesRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+  }
+
+  private void givenOrgRoleSaveReturnsSavedRole() {
+    when(padOrganisationRolesRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+  }
+
+  private void givenDetailHasDefaultOrgRoles() {
+    when(padOrganisationRolesRepository.getAllByPwaApplicationDetail(detail)).thenReturn(
+        List.of(padOrgUnit1UserRole, padOrgUnit2OwnerRole, padAnyTreatyCountryRole));
+  }
+
+  private void givenOrgUnitLookupReturnsOrgUnit1And2() {
+    when(portalOrganisationsAccessor.getOrganisationUnitsByOrganisationUnitIdIn(any()))
+        .thenReturn(List.of(orgUnit1, orgUnit2));
+  }
 
   @Test
-  public void canRemoveOrganisationRole_multipleHolders() {
-
+  void canRemoveOrganisationRole_multipleHolders() {
 
     padOrgUnit1UserRole.setRole(HuooRole.HOLDER);
     padOrgUnit2OwnerRole.setRole(HuooRole.HOLDER);
@@ -207,7 +211,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void canRemoveOrganisationRole_singleHolder() {
+  void canRemoveOrganisationRole_singleHolder() {
 
     var roleCountMap = Map.of(HuooRole.HOLDER, 1);
     when(padHuooRoleMetadataProvider.getRoleCountMap(detail)).thenReturn(roleCountMap);
@@ -227,7 +231,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void canRemoveOrganisationRole_removingNonHolder() {
+  void canRemoveOrganisationRole_removingNonHolder() {
 
     padOrgUnit2OwnerRole.setRole(HuooRole.OWNER);
 
@@ -239,7 +243,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void mapPadOrganisationRoleToForm_org() {
+  void mapPadOrganisationRoleToForm_org() {
 
     when(padOrganisationRolesRepository.getAllByPwaApplicationDetailAndOrganisationUnit(eq(detail), any()))
         .thenReturn(List.of(padOrgUnit1UserRole));
@@ -253,9 +257,9 @@ public class PadOrganisationRoleServiceTest {
     assertThat(form.getOrganisationUnitId()).isEqualTo(padOrgUnit1UserRole.getOrganisationUnit().getOuId());
   }
 
-
   @Test
-  public void updateOrgRolesUsingForm_updateAndAddRole_linksUnchanged_newPwa_applicantOrgUpdated() {
+  void updateOrgRolesUsingForm_updateAndAddRole_linksUnchanged_newPwa_applicantOrgUpdated() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
 
     var form = new HuooForm();
     form.setOrganisationUnitId(2);
@@ -297,7 +301,8 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void updateOrgRolesUsingForm_updateAndAddRole_linksUnchanged_variation_applicantOrgNotUpdated() {
+  void updateOrgRolesUsingForm_updateAndAddRole_linksUnchanged_variation_applicantOrgNotUpdated() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
 
     var form = new HuooForm();
     form.setOrganisationUnitId(2);
@@ -321,7 +326,8 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void updateOrgRolesUsingForm_updatingRolesAndRemovingRoleAndLink() {
+  void updateOrgRolesUsingForm_updatingRolesAndRemovingRoleAndLink() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
 
     var form = new HuooForm();
     form.setOrganisationUnitId(2);
@@ -369,9 +375,11 @@ public class PadOrganisationRoleServiceTest {
 
   }
 
-
   @Test
-  public void updateOrgRolesUsingForm_editingHuooWhenLinkedToSplitPipeline() {
+  void updateOrgRolesUsingForm_editingHuooWhenLinkedToSplitPipeline() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
+    givenDetailHasDefaultOrgRoles();
+    givenOrgRoleSaveReturnsSavedRole();
 
     var form = new HuooForm();
     form.setOrganisationUnitId(2);
@@ -424,10 +432,10 @@ public class PadOrganisationRoleServiceTest {
 
   }
 
-
-
   @Test
-  public void removePipelineLinksForOrgsWithRoles_fullPipeline_splitPipelinesWithSingleAndDuplicateLinks() {
+  void removePipelineLinksForOrgsWithRoles_fullPipeline_splitPipelinesWithSingleAndDuplicateLinks() {
+    givenDetailHasDefaultOrgRoles();
+    givenOrgRoleSaveReturnsSavedRole();
 
     var existingOrgUnit = PortalOrganisationTestUtils.getOrganisationUnitInOrgGroup();
     var existingOrgHolder = PadOrganisationRoleTestUtil.createOrgRole(HuooRole.HOLDER, existingOrgUnit);
@@ -453,7 +461,6 @@ public class PadOrganisationRoleServiceTest {
 
     padOrganisationRoleService.removePipelineLinksForOrgsWithRoles(detail, List.of(existingOrgHolder, existingOrgUser, existingOrgOperator));
 
-
     var pipelineOrgRoleLinkSaveCaptor = ArgumentCaptor.forClass(List.class);
     verify(padPipelineOrganisationRoleLinkRepository, times(1)).saveAll(pipelineOrgRoleLinkSaveCaptor.capture());
     assertThat(pipelineOrgRoleLinkSaveCaptor.getValue()).isEqualTo(List.of(userOrgRoleSplitLink));
@@ -467,7 +474,8 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void saveEntityUsingForm_org() {
+  void saveEntityUsingForm_org() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
 
     var form = new HuooForm();
     var newOrgUnit = PortalOrganisationTestUtils.getOrganisationUnitInOrgGroup();
@@ -494,7 +502,8 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void saveEntityUsingForm_treaty() {
+  void saveEntityUsingForm_treaty() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
 
     var form = new HuooForm();
 
@@ -516,7 +525,9 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void saveEntityUsingForm_orgUpdate() {
+  void saveEntityUsingForm_orgUpdate() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
+
     var form = new HuooForm();
     form.setHuooType(HuooType.PORTAL_ORG);
     form.setHuooRoles(Set.of(HuooRole.OPERATOR));
@@ -540,7 +551,9 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void saveEntityUsingForm_orgUpdate_linksDeletedWhereRoleRemoved() {
+  void saveEntityUsingForm_orgUpdate_linksDeletedWhereRoleRemoved() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
+
     var form = new HuooForm();
     form.setHuooType(HuooType.PORTAL_ORG);
     form.setHuooRoles(Set.of(HuooRole.OPERATOR));
@@ -570,8 +583,77 @@ public class PadOrganisationRoleServiceTest {
         .containsExactly(HuooRole.USER);
   }
 
-   @Test
-  public void addHolder() {
+  @Test
+  void saveEntityUsingForm_addHolder_multipleHoldersAllowed_existingHolderAndLinksKept() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
+
+    detail.setNumOfHolders(2);
+
+    var form = new HuooForm();
+    form.setHuooType(HuooType.PORTAL_ORG);
+    form.setOrganisationUnitId(orgUnit2.getOuId());
+    form.setHuooRoles(Set.of(HuooRole.HOLDER));
+
+    when(portalOrganisationsAccessor.getOrganisationUnitById(orgUnit2.getOuId())).thenReturn(Optional.of(orgUnit2));
+
+    padOrganisationRoleService.saveEntityUsingForm(detail, form);
+
+    // existing holders are only looked up to be replaced, which must not happen when multiple holders are allowed
+    verify(padOrganisationRolesRepository, never()).getAllByPwaApplicationDetailAndRole(any(), any());
+
+    verify(padOrganisationRolesRepository).deleteAll(deletedRoleListCaptor.capture());
+    assertThat(deletedRoleListCaptor.getValue()).isEmpty();
+
+    verify(padOrganisationRolesRepository).saveAll(roleListCaptor.capture());
+    assertThat(roleListCaptor.getValue())
+        .singleElement()
+        .satisfies(newRole -> {
+          assertThat(newRole.getRole()).isEqualTo(HuooRole.HOLDER);
+          assertThat(newRole.getOrganisationUnit()).isEqualTo(orgUnit2);
+        });
+  }
+
+  @Test
+  void saveEntityUsingForm_addHolder_singleHolderAllowed_existingHolderLinksRemovedBeforeRoleDeleted() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
+
+    detail.setNumOfHolders(1);
+
+    var existingHolderRole = PadOrganisationRole.fromOrganisationUnit(detail, orgUnit1, HuooRole.HOLDER);
+    when(padOrganisationRolesRepository.getAllByPwaApplicationDetailAndRole(detail, HuooRole.HOLDER))
+        .thenReturn(List.of(existingHolderRole));
+
+    var existingHolderLink = new PadPipelineOrganisationRoleLink(existingHolderRole, pipeline1);
+    when(padPipelineOrganisationRoleLinkRepository.findAllByPadOrgRoleInAndPadOrgRole_PwaApplicationDetail(
+        List.of(existingHolderRole), detail))
+        .thenReturn(List.of(existingHolderLink));
+
+    var form = new HuooForm();
+    form.setHuooType(HuooType.PORTAL_ORG);
+    form.setOrganisationUnitId(orgUnit2.getOuId());
+    form.setHuooRoles(Set.of(HuooRole.HOLDER));
+
+    when(portalOrganisationsAccessor.getOrganisationUnitById(orgUnit2.getOuId())).thenReturn(Optional.of(orgUnit2));
+
+    padOrganisationRoleService.saveEntityUsingForm(detail, form);
+
+    InOrder inOrder = Mockito.inOrder(padPipelineOrganisationRoleLinkRepository, padOrganisationRolesRepository);
+    inOrder.verify(padPipelineOrganisationRoleLinkRepository).deleteAll(List.of(existingHolderLink));
+    inOrder.verify(padOrganisationRolesRepository).deleteAll(deletedRoleListCaptor.capture());
+    assertThat(deletedRoleListCaptor.getValue()).containsExactly(existingHolderRole);
+
+    verify(padOrganisationRolesRepository).saveAll(roleListCaptor.capture());
+    assertThat(roleListCaptor.getValue())
+        .singleElement()
+        .satisfies(newRole -> {
+          assertThat(newRole.getRole()).isEqualTo(HuooRole.HOLDER);
+          assertThat(newRole.getOrganisationUnit()).isEqualTo(orgUnit2);
+        });
+  }
+
+  @Test
+  void addHolder() {
+    givenOrgRoleSaveReturnsSavedRole();
 
     var newOrgUnit = PortalOrganisationTestUtils.getOrganisationUnitInOrgGroup();
 
@@ -590,13 +672,15 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getOrgRolesForDetail() {
+  void getOrgRolesForDetail() {
+    givenDetailHasDefaultOrgRoles();
+
     padOrganisationRoleService.getOrgRolesForDetail(detail);
     verify(padOrganisationRolesRepository, times(1)).getAllByPwaApplicationDetail(detail);
   }
 
   @Test
-  public void removeRolesOfUnit() {
+  void removeRolesOfUnit() {
     when(padOrganisationRolesRepository.getAllByPwaApplicationDetailAndOrganisationUnit(
         detail,
         padOrgUnit1UserRole.getOrganisationUnit())
@@ -613,7 +697,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void removePipelineLinksForOrgsWithRoles_exactMatch() {
+  void removePipelineLinksForOrgsWithRoles_exactMatch() {
 
     var pipeline = new Pipeline();
     var roleLink1 = new PadPipelineOrganisationRoleLink(padOrgUnit1UserRole, pipeline);
@@ -628,7 +712,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void removePipelineLinksForOrgsWithRoles_fewerLinked() {
+  void removePipelineLinksForOrgsWithRoles_fewerLinked() {
 
     var pipeline = new Pipeline();
     var roleLink1 = new PadPipelineOrganisationRoleLink(padOrgUnit1UserRole, pipeline);
@@ -642,7 +726,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void removePipelineLinksForOrgsWithRoles_noneLinked() {
+  void removePipelineLinksForOrgsWithRoles_noneLinked() {
 
     when(padPipelineOrganisationRoleLinkRepository.findAllByPadOrgRoleInAndPadOrgRole_PwaApplicationDetail(
         Set.of(padOrgUnit1UserRole, padOrgUnit2OwnerRole), detail)).thenReturn(List.of());
@@ -654,7 +738,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void removeRoleOfTreatyAgreement_roleLinkedtoMultiplePipelines(){
+  void removeRoleOfTreatyAgreement_roleLinkedtoMultiplePipelines(){
 
     var pipeline1 = new Pipeline();
     pipeline1.setId(1);
@@ -678,7 +762,11 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void createApplicationOrganisationRolesFromSummary_createsApplicationLevelAndPipelineLinkOrganisationRoles() {
+  void createApplicationOrganisationRolesFromSummary_createsApplicationLevelAndPipelineLinkOrganisationRoles() {
+    givenPipelineReferencesAreResolved();
+    givenOrgRoleSaveAllReturnsSavedRoles();
+    givenOrgUnitLookupReturnsOrgUnit1And2();
+
     var summaryDto = mock(OrganisationRolesSummaryDto.class);
 
     when(summaryDto.getAllOrganisationUnitIdsWithRole())
@@ -749,7 +837,10 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void createApplicationOrganisationRolesFromSummary_whenOrganisationRoleGroups() {
+  void createApplicationOrganisationRolesFromSummary_whenOrganisationRoleGroups() {
+    givenOrgRoleSaveAllReturnsSavedRoles();
+    givenOrgUnitLookupReturnsOrgUnit1And2();
+
     var summaryDto = mock(OrganisationRolesSummaryDto.class);
 
     ArgumentCaptor<List<PadOrganisationRole>> padOrgRoleArgCapture = ArgumentCaptor.forClass(List.class);
@@ -772,7 +863,8 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getAssignableOrgRolesForDetailByRole_whenNoOrgRoleFound() {
+  void getAssignableOrgRolesForDetailByRole_whenNoOrgRoleFound() {
+    givenDetailHasDefaultOrgRoles();
 
     assertThat(padOrganisationRoleService.getAssignableOrgRolesForDetailByRole(
         detail,
@@ -782,7 +874,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getAssignableOrgRolesForDetailByRole_whenOrgRolesFound() {
+  void getAssignableOrgRolesForDetailByRole_whenOrgRolesFound() {
 
     var org1HolderRole = PadOrganisationRoleTestUtil.createOrgRole(HuooRole.HOLDER, orgUnit1);
     var org1OwnerRole = PadOrganisationRoleTestUtil.createOrgRole(HuooRole.OWNER, orgUnit1);
@@ -800,7 +892,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void createPadPipelineOrganisationRoleLink_createsAndSavesExpectedLink() {
+  void createPadPipelineOrganisationRoleLink_createsAndSavesExpectedLink() {
     var org1HolderRole = PadOrganisationRoleTestUtil.createOrgRole(HuooRole.HOLDER, orgUnit1);
     var pipeline = new Pipeline();
     pipeline.setId(pipelineId1.asInt());
@@ -818,14 +910,13 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getAssignableOrgRolesForDetailByRole_onlyFilterOutTypeUnassignedSplitPipelineType() {
+  void getAssignableOrgRolesForDetailByRole_onlyFilterOutTypeUnassignedSplitPipelineType() {
     when(padOrganisationRolesRepository.findOrganisationRoleDtoByPwaApplicationDetail(detail))
         .thenReturn(List.of(
             OrganisationRoleDtoTestUtil.createTreatyOrgRoleInstance(HuooRole.USER, TreatyAgreement.ANY_TREATY_COUNTRY),
             OrganisationRoleDtoTestUtil.createOrganisationUnitOrgRoleInstance(HuooRole.USER, 1),
             OrganisationRoleDtoTestUtil.createUnassignedPipelineSectionRoleInstance(HuooRole.USER)
         ));
-
 
     assertThat(
         padOrganisationRoleService.getAssignableOrganisationRoleInstanceDtosByRole(detail, HuooRole.USER))
@@ -836,9 +927,8 @@ public class PadOrganisationRoleServiceTest {
 
   }
 
-
   @Test
-  public void getOrganisationRoleSummary_pipelinesAssignedToRoleAndActive() {
+  void getOrganisationRoleSummary_pipelinesAssignedToRoleAndActive() {
 
     var orgPipelineRole = OrganisationRoleDtoTestUtil.createOrgUnitPipelineRoleInstance(
         HuooRole.HOLDER, orgUnit1.getOuId(), pipelineId1.asInt());
@@ -853,7 +943,6 @@ public class PadOrganisationRoleServiceTest {
         .thenReturn(Map.of(orgPipelineRole.getPipelineIdentifier(), new PipelineNumbersAndSplits(
             orgPipelineRole.getPipelineIdentifier(), String.valueOf(orgPipelineRole.getPipelineIdentifier()), null)));
 
-
     var allOrgRolePipelineGroupView = padOrganisationRoleService.getAllOrganisationRolePipelineGroupView(detail);
 
     assertThat(allOrgRolePipelineGroupView.getOrgRolePipelineGroupView(orgPipelineRole.getHuooRole())).isNotEmpty();
@@ -867,7 +956,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getOrganisationRoleSummary_pipelineMissingFromSplitInfoMap_excludedWithoutThrowing() {
+  void getOrganisationRoleSummary_pipelineMissingFromSplitInfoMap_excludedWithoutThrowing() {
 
     // simulates a pipeline linked to the org role which is no longer on the seabed, so it is absent
     // from the split info map even though the role link itself is still considered active
@@ -897,7 +986,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getOrganisationRoleSummary_pipelinesAssignedToRoleAndInactive_roleInstancesCreatedWithoutPipeline() {
+  void getOrganisationRoleSummary_pipelinesAssignedToRoleAndInactive_roleInstancesCreatedWithoutPipeline() {
 
     var orgPipelineRole = OrganisationRoleDtoTestUtil.createOrgUnitPipelineRoleInstance(
         HuooRole.HOLDER, orgUnit1.getOuId(), pipelineId1.asInt());
@@ -919,7 +1008,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getOrganisationRoleSummary_orgRoleExistsWithoutAssignedPipelines() {
+  void getOrganisationRoleSummary_orgRoleExistsWithoutAssignedPipelines() {
 
     var orgPipelineRole = OrganisationRoleDtoTestUtil.createOrgUnitPipelineRoleInstance(
         HuooRole.HOLDER, orgUnit1.getOuId(), null);
@@ -938,7 +1027,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getOrganisationRoleSummary_unassignedPipelinesExist_manualRoleInstancesCreated() {
+  void getOrganisationRoleSummary_unassignedPipelinesExist_manualRoleInstancesCreated() {
 
     var orgPipelineRole = OrganisationRoleDtoTestUtil.createOrgUnitPipelineRoleInstance(
         HuooRole.HOLDER, orgUnit1.getOuId(), null);
@@ -954,7 +1043,6 @@ public class PadOrganisationRoleServiceTest {
         .thenReturn(Map.of(padPipeline.getPipelineId(), new PipelineNumbersAndSplits(
             padPipeline.getPipelineId(), String.valueOf(padPipeline.getPipelineId()), null)));
 
-
     var allOrgRolePipelineGroupView = padOrganisationRoleService.getAllOrganisationRolePipelineGroupView(detail);
 
     assertThat(allOrgRolePipelineGroupView.getOrgRolePipelineGroupView(orgPipelineRole.getHuooRole())).isNotEmpty();
@@ -969,9 +1057,8 @@ public class PadOrganisationRoleServiceTest {
     );
   }
 
-
   @Test
-  public void deletePadPipelineRoleLinksForPipelinesAndRole_verifyServiceInteractions() {
+  void deletePadPipelineRoleLinksForPipelinesAndRole_verifyServiceInteractions() {
     var pipeline = new Pipeline();
     pipeline.setId(pipelineId1.asInt());
     var idAsIntSet = Set.of(pipelineId1.asInt());
@@ -996,13 +1083,13 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getPipelineSplitsForRole_whenNoSplits() {
+  void getPipelineSplitsForRole_whenNoSplits() {
     var splitPipelines = padOrganisationRoleService.getPipelineSplitsForRole(detail, HuooRole.HOLDER);
     assertThat(splitPipelines).isEmpty();
   }
 
   @Test
-  public void getPipelineSplitsForRole_whenSplitsExist_filterOutWholePipelines() {
+  void getPipelineSplitsForRole_whenSplitsExist_filterOutWholePipelines() {
     var pipeline1 = new Pipeline();
     pipeline1.setId(pipelineId1.asInt());
 
@@ -1041,7 +1128,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void deletePipelineRoleLinksForPadPipeline_serviceInteraction() {
+  void deletePipelineRoleLinksForPadPipeline_serviceInteraction() {
     var pipeline = new Pipeline();
     var padPipeline = new PadPipeline(detail);
     padPipeline.setPipeline(pipeline);
@@ -1055,10 +1142,8 @@ public class PadOrganisationRoleServiceTest {
     verify(padPipelineOrganisationRoleLinkRepository, times(1)).deleteAll(List.of(roleLink));
   }
 
-
-
   @Test
-  public void getAllOrganisationRolePipelineGroupView_includesPortalOrgsAndTreaty() {
+  void getAllOrganisationRolePipelineGroupView_includesPortalOrgsAndTreaty() {
 
     //Organisation Roles Summary DTO
     var orgPipelineRoleInstanceDto1 = OrganisationRoleDtoTestUtil.createOrgUnitPipelineRoleInstance(
@@ -1118,52 +1203,46 @@ public class PadOrganisationRoleServiceTest {
     when(pipelineNumberAndSplitsService.getAllPipelineNumbersAndSplitsRole(any(), any()))
       .thenReturn(allPipelineNumbersAndSplitsRole);
 
-
     //asserts
     var actualView = padOrganisationRoleService.getAllOrganisationRolePipelineGroupView(detail);
 
-    var holderPortalOrgRolePipelineGroup = actualView.getHolderOrgRolePipelineGroups().get(0);
-    assertThat(holderPortalOrgRolePipelineGroup.getHuooType()).isEqualTo(HuooType.PORTAL_ORG);
-    assertThat(holderPortalOrgRolePipelineGroup.getCompanyName()).isEqualTo("company");
-    assertThat(holderPortalOrgRolePipelineGroup.getTreatyAgreement()).isNull();
-    assertThat(holderPortalOrgRolePipelineGroup.getRegisteredNumber()).isEqualTo("123");
-    assertThat(holderPortalOrgRolePipelineGroup.getCompanyAddress()).isEqualTo("address");
-    assertThat(holderPortalOrgRolePipelineGroup.getPipelineNumbersAndSplits().get(0).getPipelineIdentifier()).isEqualTo(new PipelineId(1));
-    assertThat(holderPortalOrgRolePipelineGroup.getPipelineNumbersAndSplits().get(0).getSplitInfo()).isNull();
+    assertOrgRolePipelineGroupOnPipeline1(actualView.getHolderOrgRolePipelineGroups().get(0),
+        HuooType.PORTAL_ORG, "company", null, "123", "address");
 
-    var userTreatyOrgRolePipelineGroup = actualView.getUserOrgRolePipelineGroups().get(0);
-    assertThat(userTreatyOrgRolePipelineGroup.getHuooType()).isEqualTo(HuooType.TREATY_AGREEMENT);
-    assertThat(userTreatyOrgRolePipelineGroup.getCompanyName()).isNull();
-    assertThat(userTreatyOrgRolePipelineGroup.getTreatyAgreement()).isEqualTo(TreatyAgreement.ANY_TREATY_COUNTRY);
-    assertThat(userTreatyOrgRolePipelineGroup.getRegisteredNumber()).isNull();
-    assertThat(userTreatyOrgRolePipelineGroup.getCompanyAddress()).isNull();
-    assertThat(userTreatyOrgRolePipelineGroup.getPipelineNumbersAndSplits().get(0).getPipelineIdentifier()).isEqualTo(new PipelineId(1));
-    assertThat(userTreatyOrgRolePipelineGroup.getPipelineNumbersAndSplits().get(0).getSplitInfo()).isNull();
+    assertOrgRolePipelineGroupOnPipeline1(actualView.getUserOrgRolePipelineGroups().get(0),
+        HuooType.TREATY_AGREEMENT, null, TreatyAgreement.ANY_TREATY_COUNTRY, null, null);
 
-    var operatorPortalOrgRolePipelineGroup = actualView.getOperatorOrgRolePipelineGroups().get(0);
-    assertThat(operatorPortalOrgRolePipelineGroup.getHuooType()).isEqualTo(HuooType.PORTAL_ORG);
-    assertThat(operatorPortalOrgRolePipelineGroup.getCompanyName()).isEqualTo("company3");
-    assertThat(operatorPortalOrgRolePipelineGroup.getTreatyAgreement()).isNull();
-    assertThat(operatorPortalOrgRolePipelineGroup.getRegisteredNumber()).isEqualTo("1234");
-    assertThat(operatorPortalOrgRolePipelineGroup.getCompanyAddress()).isEqualTo("address3");
-    assertThat(operatorPortalOrgRolePipelineGroup.getPipelineNumbersAndSplits().get(0).getPipelineIdentifier()).isEqualTo(new PipelineId(1));
-    assertThat(operatorPortalOrgRolePipelineGroup.getPipelineNumbersAndSplits().get(0).getSplitInfo()).isNull();
-    assertThat(userTreatyOrgRolePipelineGroup.getPipelineNumbersAndSplits().get(0).getSplitInfo()).isNull();
+    assertOrgRolePipelineGroupOnPipeline1(actualView.getOperatorOrgRolePipelineGroups().get(0),
+        HuooType.PORTAL_ORG, "company3", null, "1234", "address3");
 
-    var ownerPortalOrgRolePipelineGroup = actualView.getOwnerOrgRolePipelineGroups().get(0);
-    assertThat(ownerPortalOrgRolePipelineGroup.getHuooType()).isEqualTo(HuooType.PORTAL_ORG);
-    assertThat(ownerPortalOrgRolePipelineGroup.getCompanyName()).isEqualTo("company4");
-    assertThat(ownerPortalOrgRolePipelineGroup.getTreatyAgreement()).isNull();
-    assertThat(ownerPortalOrgRolePipelineGroup.getRegisteredNumber()).isEqualTo("12345");
-    assertThat(ownerPortalOrgRolePipelineGroup.getCompanyAddress()).isEqualTo("address4");
-    assertThat(ownerPortalOrgRolePipelineGroup.getPipelineNumbersAndSplits().get(0).getPipelineIdentifier()).isEqualTo(new PipelineId(1));
-    assertThat(ownerPortalOrgRolePipelineGroup.getPipelineNumbersAndSplits().get(0).getSplitInfo()).isNull();
-
+    assertOrgRolePipelineGroupOnPipeline1(actualView.getOwnerOrgRolePipelineGroups().get(0),
+        HuooType.PORTAL_ORG, "company4", null, "12345", "address4");
   }
 
+  private void assertOrgRolePipelineGroupOnPipeline1(OrganisationRolePipelineGroupView group,
+                                                     HuooType huooType,
+                                                     String companyName,
+                                                     TreatyAgreement treatyAgreement,
+                                                     String registeredNumber,
+                                                     String companyAddress) {
+    assertThat(group)
+        .extracting(
+            OrganisationRolePipelineGroupView::getHuooType,
+            OrganisationRolePipelineGroupView::getCompanyName,
+            OrganisationRolePipelineGroupView::getTreatyAgreement,
+            OrganisationRolePipelineGroupView::getRegisteredNumber,
+            OrganisationRolePipelineGroupView::getCompanyAddress)
+        .containsExactly(huooType, companyName, treatyAgreement, registeredNumber, companyAddress);
+
+    assertThat(group.getPipelineNumbersAndSplits().get(0))
+        .extracting(PipelineNumbersAndSplits::getPipelineIdentifier, PipelineNumbersAndSplits::getSplitInfo)
+        .containsExactly(new PipelineId(1), null);
+  }
 
   @Test
-  public void getOrCreateUnassignedPipelineSplitRole_whenNoUnassignedSplitRoleTypeFound() {
+  void getOrCreateUnassignedPipelineSplitRole_whenNoUnassignedSplitRoleTypeFound() {
+    givenOrgRoleSaveReturnsSavedRole();
+
     when(padOrganisationRolesRepository.getAllByPwaApplicationDetail(detail)).thenReturn(List.of());
     var roleSaveCaptor = ArgumentCaptor.forClass(PadOrganisationRole.class);
     var role = padOrganisationRoleService.getOrCreateUnassignedPipelineSplitRole(detail, HuooRole.HOLDER);
@@ -1175,7 +1254,8 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getOrCreateUnassignedPipelineSplitRole_whenUnassignedSplitRoleTypeFound() {
+  void getOrCreateUnassignedPipelineSplitRole_whenUnassignedSplitRoleTypeFound() {
+    givenOrgRoleSaveReturnsSavedRole();
 
     var unassignedRole = PadOrganisationRole.forUnassignedSplitPipeline(detail, HuooRole.HOLDER);
     unassignedRole.setId(9999);
@@ -1218,7 +1298,7 @@ public class PadOrganisationRoleServiceTest {
   }
 
   @Test
-  public void getAllAssignableAndNonAssignableOrgRolesForDetailByRole_doesNotOutFilterOutUnassignableRoles() {
+  void getAllAssignableAndNonAssignableOrgRolesForDetailByRole_doesNotOutFilterOutUnassignableRoles() {
     var org1HolderRole = PadOrganisationRoleTestUtil.createOrgRole(HuooRole.HOLDER, orgUnit1);
     var org1OwnerRole = PadOrganisationRoleTestUtil.createOrgRole(HuooRole.OWNER, orgUnit1);
     var org2HolderRole = PadOrganisationRole.fromTreatyAgreement(detail, TreatyAgreement.ANY_TREATY_COUNTRY, HuooRole.HOLDER);
@@ -1234,27 +1314,26 @@ public class PadOrganisationRoleServiceTest {
     )).containsExactly(org1HolderRole, org2HolderRole, unassignableRole);
   }
 
-
   @Test
-  public void organisationExistsAndActive_orgNotFound_false() {
+  void organisationExistsAndActive_orgNotFound_false() {
     assertThat(padOrganisationRoleService.organisationExistsAndActive(1)).isFalse();
   }
 
   @Test
-  public void organisationExistsAndActive_orgInactive_false() {
+  void organisationExistsAndActive_orgInactive_false() {
     var orgUnit = PortalOrganisationTestUtils.getInactiveOrganisationUnitInOrgGroup();
     when(portalOrganisationsAccessor.getOrganisationUnitById(1)).thenReturn(Optional.of(orgUnit));
     assertThat(padOrganisationRoleService.organisationExistsAndActive(1)).isFalse();
   }
 
   @Test
-  public void organisationExistsAndActive_orgIsActive_true() {
+  void organisationExistsAndActive_orgIsActive_true() {
     when(portalOrganisationsAccessor.getOrganisationUnitById(1)).thenReturn(Optional.of(orgUnit1));
     assertThat(padOrganisationRoleService.organisationExistsAndActive(1)).isTrue();
   }
 
   @Test
-  public void removePipelineLinksForRetiredPipelines() {
+  void removePipelineLinksForRetiredPipelines() {
     var pipeline = new Pipeline();
     var pipelineorglink = new PadPipelineOrganisationRoleLink();
 

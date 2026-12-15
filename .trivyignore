@@ -84,9 +84,9 @@ CVE-2026-59171
 CVE-2026-75140
 CVE-2026-71497
 
+# org.springframework:spring-web
+CVE-2026-59281
+
 # org.springframework:spring-webmvc
 CVE-2026-47884
 CVE-2026-47890
-
-# org.springframework:spring-web
-CVE-2026-59281

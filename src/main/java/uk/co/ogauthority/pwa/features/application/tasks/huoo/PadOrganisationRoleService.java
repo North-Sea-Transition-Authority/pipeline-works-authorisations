@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.commons.collections4.IterableUtils;
 import org.apache.commons.collections4.SetUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -347,7 +348,7 @@ public class PadOrganisationRoleService {
     //save new orgs, remove old orgs, remove old pipeline links
     List<PadOrganisationRole> orgRolesToRemove = existingOrgRoles.stream()
         .filter(existingOrgRole -> huooRolesNotGivenToOrg.contains(existingOrgRole.getRole()))
-        .collect(Collectors.toList());
+        .toList();
 
     padOrganisationRolesRepository.saveAll(orgRolesToSave);
     removePipelineLinksForOrgsWithRoles(detail, orgRolesToRemove);
@@ -389,21 +390,15 @@ public class PadOrganisationRoleService {
               .noneMatch(padOrganisationRole -> padOrganisationRole.getRole().equals(huooRole)))
           .collect(Collectors.toUnmodifiableSet());
 
-      List<PadOrganisationRole> organisationRolesToRemove = currentRoles.stream()
-          .filter(padOrganisationRole -> !form.getHuooRoles().contains(padOrganisationRole.getRole())).collect(
-              Collectors.toList());
+      List<PadOrganisationRole> organisationRolesToRemove = Stream.concat(
+          currentRoles.stream()
+              .filter(padOrganisationRole -> !form.getHuooRoles().contains(padOrganisationRole.getRole())),
+          getHolderRolesReplacedByOrgUnit(detail, orgUnit, form.getHuooRoles()).stream()
+      ).toList();
 
+      // Pipeline links must be removed for every role being deleted, including any replaced holder,
+      // otherwise the role delete fails on the pad_pipeline_org_role_links foreign key.
       removePipelineLinksForOrgsWithRoles(detail, organisationRolesToRemove);
-
-
-      if (form.getHuooRoles().contains(HuooRole.HOLDER)) {
-        var existingHolderOrgs = padOrganisationRolesRepository.getAllByPwaApplicationDetailAndRole(detail, HuooRole.HOLDER);
-        if (!existingHolderOrgs.isEmpty() && !existingHolderOrgs.get(0).getOrganisationUnit().equals(orgUnit)) {
-          organisationRolesToRemove.addAll(existingHolderOrgs);
-
-        }
-      }
-
 
       padOrganisationRolesRepository.deleteAll(organisationRolesToRemove);
 
@@ -427,6 +422,21 @@ public class PadOrganisationRoleService {
       rolesToSave.add(padOrganisationRole);
     }
     padOrganisationRolesRepository.saveAll(rolesToSave);
+  }
+
+  /**
+   * A single-holder application can only have one holder, so giving the holder role to a different org
+   * replaces the existing holder. Applications allowing multiple holders must keep the existing holders.
+   */
+  private List<PadOrganisationRole> getHolderRolesReplacedByOrgUnit(PwaApplicationDetail detail,
+                                                                    PortalOrganisationUnit orgUnit,
+                                                                    Set<HuooRole> rolesForOrgUnit) {
+    if (!rolesForOrgUnit.contains(HuooRole.HOLDER) || !Objects.equals(detail.getNumOfHolders(), 1)) {
+      return List.of();
+    }
+    return padOrganisationRolesRepository.getAllByPwaApplicationDetailAndRole(detail, HuooRole.HOLDER).stream()
+        .filter(existingHolder -> !orgUnit.equals(existingHolder.getOrganisationUnit()))
+        .toList();
   }
 
   @Transactional
